@@ -54,6 +54,53 @@ needs to install/refresh apps.
 
 ## Setup
 
+### Docker image
+
+A prebuilt image is built by GitHub Actions on every push to `main` and
+published to the GitHub Container Registry:
+
+`ghcr.io/jayjxon/sidestore-vpn-tailscale:latest`
+
+```sh
+docker pull ghcr.io/jayjxon/sidestore-vpn-tailscale:latest
+```
+
+Or use it from compose, with the published image instead of a local build:
+
+```yaml
+services:
+  sidestore-vpn:
+    container_name: sidestore-vpn
+    image: ghcr.io/jayjxon/sidestore-vpn-tailscale:latest
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./tailscale-state:/var/lib/tailscale
+    sysctls:
+      - net.ipv4.ip_forward=1
+    environment:
+      # Put TS_AUTHKEY in .env (see .env.example); NODE_ADDR is optional
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - NODE_ADDR=${NODE_ADDR}
+      - TS_HOSTNAME=sidestore-vpn
+      # Fixed UDP port (overrides the Dockerfile default, keeps --verbose=-1)
+      - TS_TAILSCALED_EXTRA_ARGS=--verbose=-1 --port=41642
+      # --reset: apply exactly this config on every boot
+      # --snat-subnet-routes=false: REQUIRED, see "Why the old approach stopped working"
+      - TS_EXTRA_ARGS=--reset --snat-subnet-routes=false
+    ports:
+      - "41642:41642/udp"
+    restart: unless-stopped
+```
+
+The checked-in `docker-compose.yml` still works for a local build:
+`docker compose up -d --build`.
+
+If you use a self-hosted control server (e.g. headscale) instead of
+Tailscale's cloud, append `--login-server <url>` to `TS_EXTRA_ARGS`.
+
 1. ```sh
    cp .env.example .env      # fill in TS_AUTHKEY
    docker compose up -d --build
